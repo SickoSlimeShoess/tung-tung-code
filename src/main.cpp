@@ -23,7 +23,7 @@ lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NE
 // vertical tracking wheel. 2.75" diameter, 2.5" offset, left of the robot (negative)
 lemlib::TrackingWheel vertical_sensor(&verticalsensor, lemlib::Omniwheel::NEW_2, -2.5);
 
-// drivetrain settings
+// drivetrain settings 
 lemlib::Drivetrain drivetrain( &leftMotors, // left motor group
                                &rightMotors, // right motor group
                               10, // 10 inch track width
