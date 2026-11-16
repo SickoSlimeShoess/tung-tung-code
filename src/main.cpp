@@ -14,14 +14,14 @@ pros::MotorGroup rightMotors({19, 20, 18}, pros::MotorGearset::blue); // right m
 pros::Imu imu(7);
 
 // tracking wheels
-// horizontal tracking wheel encoder. Rotation sensor, port 2, not reversed
-pros::Rotation horizontalEnc(2);
-// vertical tracking wheel encoder. Rotation sensor, port 3, not reversed
-pros::Rotation verticalEnc(3);
+// horizontal tracking wheel encoder. Rotation sensor, port 9, reversed
+pros::Rotation horizontalsensor(-9);
+// vertical tracking wheel encoder. Rotation sensor, port 8, not reversed
+pros::Rotation verticalsensor(8);
 // horizontal tracking wheel. 2.75" diameter, 5.75" offset, back of the robot (negative)
-lemlib::TrackingWheel horizontal(&horizontalEnc, lemlib::Omniwheel::NEW_275, -5.75);
+lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NEW_2, -5.75);
 // vertical tracking wheel. 2.75" diameter, 2.5" offset, left of the robot (negative)
-lemlib::TrackingWheel vertical(&verticalEnc, lemlib::Omniwheel::NEW_275, -2.5);
+lemlib::TrackingWheel vertical_sensor(&verticalsensor, lemlib::Omniwheel::NEW_2, -2.5);
 
 // drivetrain settings
 lemlib::Drivetrain drivetrain( &leftMotors, // left motor group
@@ -57,9 +57,9 @@ lemlib::ControllerSettings angularController(2, // proportional gain (kP)
 );
 
 // sensors for odometry
-lemlib::OdomSensors sensors(&vertical, // vertical tracking wheel
+lemlib::OdomSensors sensors(&vertical_sensor, // vertical tracking wheel
                             nullptr, // vertical tracking wheel 2, set to nullptr as we don't have a second one
-                            &horizontal, // horizontal tracking wheel
+                            &horizontal_sensor, // horizontal tracking wheel
                             nullptr, // horizontal tracking wheel 2, set to nullptr as we don't have a second one
                             &imu // inertial sensor
 );
@@ -94,7 +94,13 @@ void initialize() {
 
 	pros::lcd::initialize(); // initialize brain screen
     chassis.calibrate(); // calibrate sensors
-
+    while (true) { // infinite loop
+        // print measurements from the adi encoder
+        pros::lcd::print(0, "Rotation Sensor: %i", horizontalsensor.get_position());
+        // print measurements from the rotation sensor
+        pros::lcd::print(1, "Rotation Sensor: %i", verticalsensor.get_position());
+        pros::delay(10); // delay to save resources. DO NOT REMOVE
+    }
     // the default rate is 50. however, if you need to change the rate, you
     // can do the following.
     // lemlib::bufferedStdout().setRate(...);
@@ -103,20 +109,25 @@ void initialize() {
     // for more information on how the formatting for the loggers
     // works, refer to the fmtlib docs
 
-    // thread to for brain screen and position logging
-    pros::Task screenTask([&]() {
-        while (true) {
-            // print robot location to the brain screen
-            pros::lcd::print(0, "X: %f", chassis.getPose().x); // x
-            pros::lcd::print(1, "Y: %f", chassis.getPose().y); // y
-            pros::lcd::print(2, "Theta: %f", chassis.getPose().theta); // heading
-            // log position telemetry
-            lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
-            // delay to save resources
-            pros::delay(50);
-        }
-    });
-}
+
+
+
+    
+    }
+    // // thread to for brain screen and position logging
+    // pros::Task screenTask([&]() {
+    //     while (true) {
+    //         // print robot location to the brain screen
+    //         pros::lcd::print(0, "X: %f", chassis.getPose().x); // x
+    //         pros::lcd::print(1, "Y: %f", chassis.getPose().y); // y
+    //         pros::lcd::print(2, "Theta: %f", chassis.getPose().theta); // heading
+    //         // log position telemetry
+    //         lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
+    //         // delay to save resources
+    //         pros::delay(50);
+    //     }
+    // });
+
 
 /**
  * Runs while the robot is disabled
