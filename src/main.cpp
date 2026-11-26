@@ -1,6 +1,8 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "pros/abstract_motor.hpp"
+#include "pros/adi.hpp"
+#include "pros/misc.h"
 #include "pros/motors.hpp"
 
 // controller
@@ -8,7 +10,21 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 
 // motor groups
 pros::MotorGroup leftMotors({-11, -12, -13}, pros::MotorGearset::blue); // left motors grouped together at 600 rpm
-pros::MotorGroup rightMotors({19, 20, 18}, pros::MotorGearset::blue); // right motors grouped together at 600rpm
+pros::MotorGroup rightMotors({19, 20, 18}, pros::MotorGearset::blue); // right motors grouped together at 600 rpm
+pros::MotorGroup cascadeMotors({-1,10}, pros::MotorGearset::green); // motors for cascade grouped together at 200 rpm
+
+// 3 wire port
+pros::adi::DigitalOut claw(1);
+bool claw_state = true;
+
+// drivetrain settings 
+lemlib::Drivetrain drivetrain( &leftMotors, // left motor group
+                               &rightMotors, // right motor group
+                              14.015, // 14.015 inch track width
+                              lemlib::Omniwheel::NEW_325, // using new 3.25" omnis
+                              400, // drivetrain rpm is 400
+                              8 // horizontal drift is 8 because we have central traction wheels
+);
 
 // Inertial Sensor on port 7
 pros::Imu imu(7);
@@ -18,20 +34,19 @@ pros::Imu imu(7);
 pros::Rotation horizontalsensor(-9);
 // vertical tracking wheel encoder. Rotation sensor, port 8, not reversed
 pros::Rotation verticalsensor(8);
-// horizontal tracking wheel. 2.75" diameter, 5.75" offset, back of the robot (negative)
-lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NEW_2, -5.75);
-// vertical tracking wheel. 2.75" diameter, 2.5" offset, left of the robot (negative)
-lemlib::TrackingWheel vertical_sensor(&verticalsensor, lemlib::Omniwheel::NEW_2, -2.5);
+// horizontal tracking wheel. 2" diameter, 0.489" offset, back of the robot (negative)
+lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NEW_2, -0.489);
+// vertical tracking wheel. 2" diameter, 0" offset
+lemlib::TrackingWheel vertical_sensor(&verticalsensor, lemlib::Omniwheel::NEW_2, 0);
 
-// drivetrain settings 
-lemlib::Drivetrain drivetrain( &leftMotors, // left motor group
-                               &rightMotors, // right motor group
-                              10, // 10 inch track width
-                              lemlib::Omniwheel::NEW_325, // using new 3.25" omnis
-                              360, // drivetrain rpm is 360
-                              2 // horizontal drift is 2. If we had traction wheels, it would have been 8
+// sensors for odometry
+lemlib::OdomSensors sensors(&vertical_sensor, // vertical tracking wheel
+                            nullptr, // vertical tracking wheel 2, set to nullptr as we don't have a second one
+                            &horizontal_sensor, // horizontal tracking wheel
+                            nullptr, // horizontal tracking wheel 2, set to nullptr as we don't have a second one
+                            &imu // inertial sensor
 );
-//i made a change
+
 // lateral motion controller
 lemlib::ControllerSettings linearController(10, // proportional gain (kP)
                                             0, // integral gain (kI)
@@ -56,14 +71,6 @@ lemlib::ControllerSettings angularController(2, // proportional gain (kP)
                                              0 // maximum acceleration (slew)
 );
 
-// sensors for odometry
-lemlib::OdomSensors sensors(&vertical_sensor, // vertical tracking wheel
-                            nullptr, // vertical tracking wheel 2, set to nullptr as we don't have a second one
-                            &horizontal_sensor, // horizontal tracking wheel
-                            nullptr, // horizontal tracking wheel 2, set to nullptr as we don't have a second one
-                            &imu // inertial sensor
-);
-
 // input curve for throttle input during driver control
 lemlib::ExpoDriveCurve throttleCurve(3, // joystick deadband out of 127
                                      10, // minimum output where drivetrain will move out of 127
@@ -77,7 +84,13 @@ lemlib::ExpoDriveCurve steerCurve(3, // joystick deadband out of 127
 );
 
 // create the chassis
-lemlib::Chassis chassis(drivetrain, linearController, angularController, sensors, &throttleCurve, &steerCurve);
+lemlib::Chassis chassis(drivetrain, // drivetrain settings
+                        linearController, // lateral PID settings
+                        angularController, // angular PID settings
+                        sensors, // odometry sensors
+                        &throttleCurve, // exponential throttle curve settings
+                        &steerCurve // exponential throttle curve settings
+);
 
 /**
  * Runs initialization code. This occurs as soon as the program is started.
@@ -94,13 +107,17 @@ void initialize() {
 
 	pros::lcd::initialize(); // initialize brain screen
     chassis.calibrate(); // calibrate sensors
-    while (true) { // infinite loop
-        // print measurements from the adi encoder
-        pros::lcd::print(0, "Rotation Sensor: %i", horizontalsensor.get_position());
-        // print measurements from the rotation sensor
-        pros::lcd::print(1, "Rotation Sensor: %i", verticalsensor.get_position());
-        pros::delay(10); // delay to save resources. DO NOT REMOVE
-    }
+
+    // sets the cascade stopping mode to hold, which holds the cascade at the position it is in when stopped
+    cascadeMotors.set_brake_mode(pros::MotorBrake::hold);
+
+    //while (true) { // infinite loop
+    //    // print measurements from the horizontal rotation sensor
+    //    pros::lcd::print(0, "Rotation Sensor: %i", horizontalsensor.get_position());
+    //    // print measurements from the vertical rotation sensor
+    //    pros::lcd::print(1, "Rotation Sensor: %i", verticalsensor.get_position());
+    //    pros::delay(10); // delay to save resources. DO NOT REMOVE
+    // }
     // the default rate is 50. however, if you need to change the rate, you
     // can do the following.
     // lemlib::bufferedStdout().setRate(...);
@@ -108,26 +125,21 @@ void initialize() {
 
     // for more information on how the formatting for the loggers
     // works, refer to the fmtlib docs
-
-
-
-
     
-    }
-    // // thread to for brain screen and position logging
-    // pros::Task screenTask([&]() {
-    //     while (true) {
-    //         // print robot location to the brain screen
-    //         pros::lcd::print(0, "X: %f", chassis.getPose().x); // x
-    //         pros::lcd::print(1, "Y: %f", chassis.getPose().y); // y
-    //         pros::lcd::print(2, "Theta: %f", chassis.getPose().theta); // heading
-    //         // log position telemetry
-    //         lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
-    //         // delay to save resources
-    //         pros::delay(50);
-    //     }
-    // });
-
+     // thread to for brain screen and position logging
+     pros::Task screenTask([&]() {
+         while (true) {
+             // print robot location to the brain screen
+             pros::lcd::print(0, "X: %f", chassis.getPose().x); // x
+             pros::lcd::print(1, "Y: %f", chassis.getPose().y); // y
+             pros::lcd::print(2, "Theta: %f", chassis.getPose().theta); // heading
+             // log position telemetry
+             lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
+             // delay to save resources
+             pros::delay(50);
+        }
+    });
+}
 
 /**
  * Runs while the robot is disabled
@@ -187,8 +199,24 @@ void opcontrol() {
         // get joystick positions
         int leftY = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
         int rightX = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-        // move the chassis with curvature drive
+        // move the chassis with arcade drive
         chassis.arcade(leftY, rightX);
+        // If statement for when the R1 button is pressed
+        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
+            cascadeMotors.move_voltage(12000); // spin the cascade forward at maximum voltage
+        }
+        else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) { // If R1 isnt pressed but R2 is
+            cascadeMotors.move_voltage(-12000); // spin the cascade backwards at maximum voltage
+        }
+        else { // stops the cascade when no buttons are pressed 
+            cascadeMotors.brake();
+        }
+        // if L1 is pressed
+        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L1)){
+            claw_state = (!claw_state); // flip the claw state boolean (true become false, vice versa)
+            claw.set_value(claw_state); // set the claw to that claw state (true is closed, false is open) 
+        }
+
         // delay to save resources
         pros::delay(10);
     }
