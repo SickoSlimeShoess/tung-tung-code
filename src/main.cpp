@@ -25,8 +25,8 @@ lemlib::Drivetrain drivetrain( &leftMotors, // define the left motor group as th
 pros::Imu imu(7);
 
 // tracking wheels
-// horizontal tracking wheel encoder. Rotation sensor, port 9, reversed
-pros::Rotation horizontalsensor(9);
+// horizontal tracking wheel encoder. Rotation sensor, port 9, not reversed
+pros::Rotation horizontalsensor(-9);
 // vertical tracking wheel encoder. Rotation sensor, port 8, not reversed
 pros::Rotation verticalsensor(8);
 // horizontal tracking wheel. 2" diameter, 0.489" offset, back of the robot (negative)
@@ -55,16 +55,16 @@ lemlib::ControllerSettings linearController(10, // proportional gain (kP)
 );
 
 // angular motion controller
-lemlib::ControllerSettings angularController(2, // proportional gain (kP)
+lemlib::ControllerSettings angularController(3, // proportional gain (kP)
                                              0, // integral gain (kI)
                                              10, // derivative gain (kD)
-                                             3, // anti windup
-                                             1, // small error range, in degrees
-                                             100, // small error range timeout, in milliseconds
-                                             3, // large error range, in degrees
-                                             500, // large error range timeout, in milliseconds
+                                             0, // anti windup
+                                             0, // small error range, in degrees
+                                             0, // small error range timeout, in milliseconds
+                                             0, // large error range, in degrees
+                                             0, // large error range timeout, in milliseconds
                                              0 // maximum acceleration (slew)
-);
+);  
 
 // input curve for throttle input during driver control
 lemlib::ExpoDriveCurve throttleCurve(3, // joystick deadband out of 127
@@ -106,6 +106,15 @@ void initialize() {
     // sets the cascade stopping mode to hold, which holds the cascade at the position it is in when stopped
     cascadeMotors.set_brake_mode(pros::MotorBrake::hold);
 
+
+    //while (true) { // infinite loop
+    //    // print measurements from the adi encoder
+    //    pros::lcd::print(0, "horizontalsensor: %i", horizontalsensor.get_position());
+    //    // print measurements from the rotation sensor
+    //    pros::lcd::print(1, "verticalsensor: %i", verticalsensor.get_position());
+    //    pros::delay(10); // delay to save resources. DO NOT REMOVE
+    //}
+
     // the default rate is 50. however, if you need to change the rate, you
     // can do the following.
     // lemlib::bufferedStdout().setRate(...);
@@ -126,7 +135,7 @@ void initialize() {
              // delay to save resources
              pros::delay(50);
         }
-    });
+     });
 }
 
 
@@ -151,7 +160,10 @@ ASSET(example_txt); // '.' replaced with "_" to make c++ happy
  * This is an example autonomous routine which demonstrates a lot of the features LemLib has to offer
  */
 void autonomous() {
-   
+    // set position to x:0, y:0, heading:0
+    chassis.setPose(0, 0, 0);
+    // turn to face heading 90 with a very long timeout
+    chassis.turnToHeading(90, 100000);
 }
 
 /**
@@ -159,7 +171,9 @@ void autonomous() {
  */
 void opcontrol() {
 
-    // initializing a boolean to let me create a flip flop function for the claw (pressing a button switches the boolean from true to false, and vice versa, which opens and closes the claw)
+    // initializing a boolean to let me create a flip flop function for the claw 
+    // (pressing a button switches the boolean from true to false, and vice versa,
+    // which opens and closes the claw)
     bool claw_state = true;
 
     // loop to continuously update motors
@@ -179,10 +193,11 @@ void opcontrol() {
         else { // stops the cascade when no buttons are pressed 
             cascadeMotors.brake();
         }
-        // if L1 is pressed
-        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L1)){
+        // if L1 is pressed a new time
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_L1)){
             claw_state = (!claw_state); // flip the claw state boolean (true become false, vice versa)
-            claw.set_value(claw_state); // set the claw to that claw state (true is closed, false is open) 
+            claw.set_value(claw_state); // set the claw to that claw state (true is closed, false is open)
+     
         }
 
         // delay to save resources
