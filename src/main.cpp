@@ -1,5 +1,6 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
+#include "pros/misc.h"
 
 // controller
 pros::Controller controller(pros::E_CONTROLLER_MASTER);
@@ -43,26 +44,26 @@ lemlib::OdomSensors sensors(&vertical_sensor, // vertical tracking wheel
 );
 
 // lateral motion controller
-lemlib::ControllerSettings linearController(10, // proportional gain (kP)
+lemlib::ControllerSettings linearController(22, // proportional gain (kP)
                                             0, // integral gain (kI)
-                                            3, // derivative gain (kD)
+                                            155, // derivative gain (kD)
                                             3, // anti windup
                                             1, // small error range, in inches
                                             100, // small error range timeout, in milliseconds
                                             3, // large error range, in inches
                                             500, // large error range timeout, in milliseconds
-                                            20 // maximum acceleration (slew)
+                                            127 // maximum acceleration (slew)
 );
 
 // angular motion controller
-lemlib::ControllerSettings angularController(3, // proportional gain (kP)
+lemlib::ControllerSettings angularController(5.5, // proportional gain (kP)
                                              0, // integral gain (kI)
-                                             10, // derivative gain (kD)
-                                             0, // anti windup
-                                             0, // small error range, in degrees
-                                             0, // small error range timeout, in milliseconds
-                                             0, // large error range, in degrees
-                                             0, // large error range timeout, in milliseconds
+                                             38, // derivative gain (kD)
+                                             3, // anti windup
+                                             1, // small error range, in degrees
+                                             100, // small error range timeout, in milliseconds
+                                             3, // large error range, in degrees
+                                             500, // large error range timeout, in milliseconds
                                              0 // maximum acceleration (slew)
 );  
 
@@ -87,6 +88,8 @@ lemlib::Chassis chassis(drivetrain, // drivetrain settings
                         &steerCurve // exponential throttle curve settings
 );
 
+
+
 /**
  * Runs initialization code. This occurs as soon as the program is started.
  *
@@ -104,9 +107,10 @@ void initialize() {
     chassis.calibrate(); // calibrate sensors
 
     // sets the cascade stopping mode to hold, which holds the cascade at the position it is in when stopped
-    cascadeMotors.set_brake_mode(pros::MotorBrake::hold);
+    pros::Motor(1).set_brake_mode(pros::MotorBrake::hold);
+    pros::Motor(10).set_brake_mode(pros::MotorBrake::hold);
 
-
+    
     //while (true) { // infinite loop
     //    // print measurements from the adi encoder
     //    pros::lcd::print(0, "horizontalsensor: %i", horizontalsensor.get_position());
@@ -133,6 +137,7 @@ void initialize() {
              // log position telemetry
              lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
              // delay to save resources
+             
              pros::delay(50);
         }
      });
@@ -161,21 +166,20 @@ ASSET(example_txt); // '.' replaced with "_" to make c++ happy
  */
 void autonomous() {
     // set position to x:0, y:0, heading:0
-    chassis.setPose(0, 0, 0);
-    // turn to face heading 90 with a very long timeout
-    chassis.turnToHeading(90, 100000);
+    chassis.setPose(-57.602, -58.503, 90);
+    chassis.follow(example_txt, 15, 2000);
 }
 
 /**
  * Runs in driver control
  */
 void opcontrol() {
-
+    
     // initializing a boolean to let me create a flip flop function for the claw 
     // (pressing a button switches the boolean from true to false, and vice versa,
     // which opens and closes the claw)
     bool claw_state = true;
-
+  
     // loop to continuously update motors
     while (true) {
         // get joystick positions
@@ -199,7 +203,6 @@ void opcontrol() {
             claw.set_value(claw_state); // set the claw to that claw state (true is closed, false is open)
      
         }
-
         // delay to save resources
         pros::delay(10);
     }
