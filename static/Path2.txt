@@ -1,0 +1,40 @@
+-58.411, -58.673, 97.905
+-56.411, -58.652, 97.905
+-54.411, -58.62, 97.493
+-52.413, -58.554, 97.493
+-50.415, -58.458, 95.533
+-48.419, -58.337, 92.836
+-46.426, -58.165, 90.058
+-44.438, -57.95, 87.193
+-42.455, -57.689, 84.23
+-40.481, -57.37, 81.159
+-38.52, -56.978, 77.966
+-36.579, -56.496, 74.638
+-34.67, -55.902, 71.154
+-32.81, -55.169, 67.492
+-31.027, -54.267, 63.62
+-29.385, -53.132, 59.502
+-27.98, -51.716, 55.08
+-26.987, -49.988, 52.374
+-26.548, -48.046, 59.705
+-26.648, -46.055, 70.483
+-27.16, -44.125, 74.02
+-27.953, -42.291, 70.508
+-28.947, -40.556, 66.81
+-30.073, -38.905, 62.895
+-31.297, -37.323, 58.718
+-32.6, -35.806, 54.221
+-33.96, -34.34, 49.314
+-35.368, -32.92, 43.863
+-36.817, -31.541, 37.629
+-38.297, -30.196, 30.133
+-39.809, -28.887, 20
+-40.734, -28.105, 0
+-40.734, -28.105, 0
+-56.014, -15.2, 0
+endData
+127
+100
+200
+-58.411, -58.673, -10.608, -58.672, -27.053, -39.487, -40.734, -28.105
+#PATH.JERRYIO-DATA {"appVersion":"0.11.0","format":"LemLib v0.5","gc":{"robotWidth":16.5,"robotHeight":15,"robotIsHolonomic":false,"showRobot":true,"uol":2.54,"pointDensity":2,"controlMagnetDistance":1.968503937007874,"fieldImage":{"displayName":"RECF Achive","signature":"7d6b8304dbcc396cae97ef2689900967fa1375f41830991cfc02727f1686ad19","origin":{"heightInMM":3690,"location":"https://games.recf.org/manuals/uploads/3984ab75-4f76-4394-8761-000f78d76793.png","__type":"external"}},"coordinateSystem":"VEX Gaming Positioning System"},"paths":[{"segments":[{"controls":[{"uid":"XN5aDpVQ1W","x":-58.411,"y":-58.673,"lock":false,"visible":true,"heading":90,"__type":"end-point"},{"uid":"pacL3RDHv7","x":-10.608332271137396,"y":-58.67244615880908,"lock":false,"visible":true,"__type":"control"},{"uid":"Waswmgmr1i","x":-27.053428136846378,"y":-39.48736870617901,"lock":false,"visible":true,"__type":"control"},{"uid":"4FTShB49fY","x":-40.73432705024303,"y":-28.104860810233,"lock":false,"visible":true,"heading":310,"__type":"end-point"}],"speedProfiles":[],"lookaheadKeyframes":[],"uid":"aV6DkexCiT"}],"pc":{"speedLimit":{"minLimit":{"value":0,"label":"0"},"maxLimit":{"value":127,"label":"127"},"step":1,"from":20,"to":100},"bentRateApplicableRange":{"minLimit":{"value":0,"label":"0"},"maxLimit":{"value":1,"label":"1"},"step":0.001,"from":0,"to":0.1},"maxDecelerationRate":127},"name":"Path","uid":"AzqyFrjaQI","lock":false,"visible":true}]}

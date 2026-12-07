@@ -1,6 +1,8 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "pros/misc.h"
+#include "pros/motors.h"
+
 
 // controller
 pros::Controller controller(pros::E_CONTROLLER_MASTER);
@@ -90,6 +92,9 @@ lemlib::Chassis chassis(drivetrain, // drivetrain settings
 
 
 
+void cascadeMove(float inches) {
+    cascadeMotors.move_relative (inches*360/4.0625, 200);
+}
 /**
  * Runs initialization code. This occurs as soon as the program is started.
  *
@@ -110,7 +115,7 @@ void initialize() {
     pros::Motor(1).set_brake_mode(pros::MotorBrake::hold);
     pros::Motor(10).set_brake_mode(pros::MotorBrake::hold);
 
-    
+  
     //while (true) { // infinite loop
     //    // print measurements from the adi encoder
     //    pros::lcd::print(0, "horizontalsensor: %i", horizontalsensor.get_position());
@@ -157,7 +162,7 @@ void competition_initialize() {}
 
 // get a path used for pure pursuit
 // this needs to be put outside a function
-ASSET(example_txt); // '.' replaced with "_" to make c++ happy
+ASSET(Path2_txt); // '.' replaced with "_" to make c++ happy
 
 /**
  * Runs during auto
@@ -166,8 +171,10 @@ ASSET(example_txt); // '.' replaced with "_" to make c++ happy
  */
 void autonomous() {
     // set position to x:0, y:0, heading:0
-    chassis.setPose(-57.602, -58.503, 90);
-    chassis.follow(example_txt, 15, 2000);
+    cascadeMotors.move_relative(360, 200);
+    chassis.setPose(-58.411, -58.673, 90);
+    chassis.follow(Path2_txt, 10, 5000);
+    chassis.moveToPose(-48.323, -22.325, -59, 2000);
 }
 
 /**
@@ -205,5 +212,7 @@ void opcontrol() {
         }
         // delay to save resources
         pros::delay(10);
+
+        
     }
 }
