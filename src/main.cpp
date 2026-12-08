@@ -1,7 +1,6 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "pros/misc.h"
-#include "pros/motors.h"
 
 
 // controller
