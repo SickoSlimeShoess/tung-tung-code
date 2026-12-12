@@ -1,6 +1,7 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "pros/misc.h"
+#include "pros/rtos.h"
 
 
 // controller
@@ -28,11 +29,11 @@ pros::Imu imu(7);
 
 // tracking wheels
 // horizontal tracking wheel encoder. Rotation sensor, port 9, not reversed
-pros::Rotation horizontalsensor(-9);
+pros::Rotation horizontalsensor(9);
 // vertical tracking wheel encoder. Rotation sensor, port 8, not reversed
 pros::Rotation verticalsensor(8);
-// horizontal tracking wheel. 2" diameter, 0.489" offset, back of the robot (negative)
-lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NEW_2, -0.489);
+// horizontal tracking wheel. 2" diameter, 0.489" offset, back of the robot (positive)
+lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NEW_2, 0.489);
 // vertical tracking wheel. 2" diameter, 0" offset
 lemlib::TrackingWheel vertical_sensor(&verticalsensor, lemlib::Omniwheel::NEW_2, 0);
 
@@ -113,8 +114,9 @@ void initialize() {
     // sets the cascade stopping mode to hold, which holds the cascade at the position it is in when stopped
     pros::Motor(1).set_brake_mode(pros::MotorBrake::hold);
     pros::Motor(10).set_brake_mode(pros::MotorBrake::hold);
-
-  
+    // reset pose
+    chassis.setPose(0,0,0);
+    
     //while (true) { // infinite loop
     //    // print measurements from the adi encoder
     //    pros::lcd::print(0, "horizontalsensor: %i", horizontalsensor.get_position());
@@ -170,10 +172,47 @@ ASSET(Path2_txt); // '.' replaced with "_" to make c++ happy
  */
 void autonomous() {
     // set position to x:0, y:0, heading:0
+    cascadeMotors.move_relative(720, 200);
+    // start
+    chassis.setPose(0,0,0);
+    // score
+    chassis.moveToPose(6.997, 27.444, 33.131, 2000);
+    // extra movement to force the robot onto the scoring thing
+    chassis.waitUntilDone();
+    chassis.tank(127, 127);
+    pros::c::delay(300);
+    chassis.tank(0, 0);
+    pros::c::delay(500);
+    cascadeMotors.move_relative(-720, 200);
+    pros::c::delay(600);
+    // open claw
+    claw.set_value(1);
+    pros::c::delay(1000);
+    // Back out
+    chassis.moveToPose(17.189, -1.528, -92.719, 2000, {.forwards = false});
+    // Lower elevator
+    cascadeMotors.move_relative(-360, 200);
+    // Return
+    chassis.moveToPose(-1.674, -2.117, -92.174, 2000);
+    chassis.waitUntilDone();
+    //close claw
+    claw.set_value(0);
+    pros::c::delay(500);
     cascadeMotors.move_relative(360, 200);
-    chassis.setPose(-58.411, -58.673, 90);
-    chassis.follow(Path2_txt, 10, 5000);
-    chassis.moveToPose(-48.323, -22.325, -59, 2000);
+    chassis.moveToPose(17.189, -1.528, -92.719, 2000, {.forwards = false});
+    cascadeMotors.move_relative(2000, 200);
+    // score
+    chassis.moveToPose(6.997, 27.444, 33.131, 2000);
+    // extra movement to force the robot onto the scoring thing
+    chassis.waitUntilDone();
+    chassis.tank(127, 127);
+    pros::c::delay(300);
+    chassis.tank(0, 0);
+    pros::c::delay(500);
+    cascadeMotors.move_relative(-2000, 200);
+    pros::c::delay(500);
+    // open claw
+    claw.set_value(1);;
 }
 
 /**
