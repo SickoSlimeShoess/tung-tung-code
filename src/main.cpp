@@ -1,6 +1,8 @@
 #include "main.h"
 #include "lemlib/api.hpp" // IWYU pragma: keep
+#include "pros/abstract_motor.hpp"
 #include "pros/misc.h"
+#include "pros/motors.h"
 #include "pros/rtos.h"
 
 
@@ -11,6 +13,7 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 pros::MotorGroup leftMotors({-11, -12, -13}, pros::MotorGearset::blue); // left motors grouped together at 600 rpm
 pros::MotorGroup rightMotors({19, 20, 18}, pros::MotorGearset::blue); // right motors grouped together at 600 rpm
 pros::MotorGroup cascadeMotors({-1,10}, pros::MotorGearset::green); // motors for cascade grouped together at 200 rpm
+pros::Motor RatchetClaw(-17, pros::MotorGearset::green);
 
 // 3 wire port
 pros::adi::DigitalOut claw(1);
@@ -212,7 +215,7 @@ void autonomous() {
     cascadeMotors.move_relative(-2000, 200);
     pros::c::delay(500);
     // open claw
-    claw.set_value(1);;
+    claw.set_value(1);
 }
 
 /**
@@ -224,7 +227,6 @@ void opcontrol() {
     // (pressing a button switches the boolean from true to false, and vice versa,
     // which opens and closes the claw)
     bool claw_state = true;
-  
     // loop to continuously update motors
     while (true) {
         // get joystick positions
@@ -242,11 +244,27 @@ void opcontrol() {
         else { // stops the cascade when no buttons are pressed 
             cascadeMotors.brake();
         }
-        // if L1 is pressed a new time
-        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_L1)){
-            claw_state = (!claw_state); // flip the claw state boolean (true become false, vice versa)
-            claw.set_value(claw_state); // set the claw to that claw state (true is closed, false is open)
-     
+        // if L1 is pressed, spin the motor in the positive direction (intakes the claw)
+        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L1 )){
+            // check if the other button is held down or not
+            if(!controller.get_digital(pros::E_CONTROLLER_DIGITAL_L2)){
+            RatchetClaw.move_voltage(12000);
+            }
+        }
+        // when the button is released, brake the claw
+        if (controller.get_digital_new_release(pros::E_CONTROLLER_DIGITAL_L1 )){
+            RatchetClaw.set_brake_mode(pros::MotorBrake::hold);
+            RatchetClaw.brake();
+        }
+        
+        // if L2 is pressed, spin the motor in the negative direction (opens the claw)
+        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L2 )){
+            RatchetClaw.move_voltage(-12000);
+        }
+        // when L2 is released, let the claw coast close
+        if (controller.get_digital_new_release(pros::E_CONTROLLER_DIGITAL_L2 )){
+            RatchetClaw.set_brake_mode(pros::MotorBrake::coast);
+            RatchetClaw.brake();
         }
         // delay to save resources
         pros::delay(10);
