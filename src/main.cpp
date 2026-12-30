@@ -1,107 +1,11 @@
+#include "auton_paths.cpp"
 #include "main.h"
-#include "lemlib/api.hpp" // IWYU pragma: keep
-#include "pros/abstract_motor.hpp"
-#include "pros/adi.hpp"
-#include "pros/misc.h"
-#include "pros/motors.hpp"
-#include "pros/rtos.h"
 
-
-// Initialize controller
-pros::Controller controller(pros::E_CONTROLLER_MASTER);
-
-// Initialize motor groups
-pros::MotorGroup leftMotors({-11, -12, -13}, pros::MotorGearset::blue); // left motors grouped together at 600 rpm
-pros::MotorGroup rightMotors({19, 20, 18}, pros::MotorGearset::blue); // right motors grouped together at 600 rpm
-pros::MotorGroup cascadeMotors({1,-10}, pros::MotorGearset::green); // motors for cascade grouped together at 200 rpm
-pros::Motor RatchetClaw(-17, pros::MotorGearset::green);
-
-// Initialize 3 wire port
-pros::adi::Button bumper(1);
-
-// Initialize drivetrain settings 
-lemlib::Drivetrain drivetrain( &leftMotors, // define the left motor group as the group we created above
-                               &rightMotors, // define the right motor group as the other group we created above
-                              14.015, // 14.015 inch track width, define the horizontal distance between wheels
-                              lemlib::Omniwheel::NEW_325, // using new 3.25" omnis, define the type of wheels used
-                              400, // drivetrain rpm is 400, define how fast the motors go at max speed to account for gearing
-                              8 // horizontal drift is 8 because we have central traction wheels
-);
-
-// Initialize Inertial Sensor on port 7
-pros::Imu imu(7);
-
-// tracking wheels
-// horizontal tracking wheel encoder. Rotation sensor, port 9, not reversed
-pros::Rotation horizontalsensor(9);
-// vertical tracking wheel encoder. Rotation sensor, port 8, not reversed
-pros::Rotation verticalsensor(8);
-// horizontal tracking wheel. 2" diameter, 0.489" offset, back of the robot (positive)
-lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, lemlib::Omniwheel::NEW_2, 0.489);
-// vertical tracking wheel. 2" diameter, 0" offset
-lemlib::TrackingWheel vertical_sensor(&verticalsensor, lemlib::Omniwheel::NEW_2, 0);
-
-// sensors for odometry
-lemlib::OdomSensors sensors(&vertical_sensor, // vertical tracking wheel
-                            nullptr, // vertical tracking wheel 2, set to nullptr as we don't have a second one
-                            &horizontal_sensor, // horizontal tracking wheel
-                            nullptr, // horizontal tracking wheel 2, set to nullptr as we don't have a second one
-                            &imu // inertial sensor
-);
-
-// lateral motion controller
-lemlib::ControllerSettings linearController(22, // proportional gain (kP)
-                                            0, // integral gain (kI)
-                                            155, // derivative gain (kD)
-                                            3, // anti windup
-                                            1, // small error range, in inches
-                                            100, // small error range timeout, in milliseconds
-                                            3, // large error range, in inches
-                                            500, // large error range timeout, in milliseconds
-                                            127 // maximum acceleration (slew)
-);
-
-// angular motion controller
-lemlib::ControllerSettings angularController(5.5, // proportional gain (kP)
-                                             0, // integral gain (kI)
-                                             38, // derivative gain (kD)
-                                             3, // anti windup
-                                             1, // small error range, in degrees
-                                             100, // small error range timeout, in milliseconds
-                                             3, // large error range, in degrees
-                                             500, // large error range timeout, in milliseconds
-                                             0 // maximum acceleration (slew)
-);  
-
-// input curve for throttle input during driver control
-lemlib::ExpoDriveCurve throttleCurve(3, // joystick deadband out of 127
-                                     10, // minimum output where drivetrain will move out of 127
-                                     1.019 // expo curve gain
-);
-
-// input curve for steer input during driver control
-lemlib::ExpoDriveCurve steerCurve(3, // joystick deadband out of 127
-                                  10, // minimum output where drivetrain will move out of 127
-                                  1.019 // expo curve gain
-);
-
-// create the chassis
-lemlib::Chassis chassis(drivetrain, // drivetrain settings
-                        linearController, // lateral PID settings
-                        angularController, // angular PID settings
-                        sensors, // odometry sensors
-                        &throttleCurve, // exponential throttle curve settings
-                        &steerCurve // exponential throttle curve settings
-);
-
-// create variables for Macro 3 preset levels
-    int LevelPreset = -1;
-    int lastPrintedPreset = -2;
-
+void initialize() {
 /**
  * Runs initialization code. This occurs as soon as the program is started.
  */
-void initialize() {
+
 	// changes the 5.5 watt motors from blue cartiges to green cartiges in the code. 
 	// I had to do this because you can only make motor groups one cartidge, 
 	// but you can change the cartridge of specific motors afterwards.
@@ -127,6 +31,7 @@ void initialize() {
              pros::lcd::print(3, "1: %f", pros::Motor(1).get_position()); // cascade location
              pros::lcd::print(4, "1: %f", pros::Motor(1).get_temperature());
              pros::lcd::print(5, "10: %f", pros::Motor(10).get_temperature());
+             pros::lcd::print(6, "17: %f", pros::Motor(17).get_temperature());
              // log position telemetry
              lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
              
@@ -144,59 +49,27 @@ void initialize() {
         }
      });
 }
-
+void autonomous() {
 /**
  * Runs during auto
  */
-void autonomous() {
-    // set position to x:0, y:0, heading:0
-    cascadeMotors.move_relative(720, 200);
-    // start
-    chassis.setPose(0,0,0);
-    // score
-    chassis.moveToPose(6.997, 27.444, 33.131, 2000);
-    // extra movement to force the robot onto the scoring thing
-    chassis.waitUntilDone();
-    chassis.tank(127, 127);
-    pros::c::delay(300);
-    chassis.tank(0, 0);
-    pros::c::delay(500);
-    cascadeMotors.move_relative(-720, 200);
-    pros::c::delay(600);
-    // open claw
-    pros::c::delay(1000);
-    // Back out
-    chassis.moveToPose(17.189, -1.528, -92.719, 2000, {.forwards = false});
-    // Lower elevator
-    cascadeMotors.move_relative(-360, 200);
-    // Return
-    chassis.moveToPose(-1.674, -2.117, -92.174, 2000);
-    chassis.waitUntilDone();
-    //close claw
-    pros::c::delay(500);
-    cascadeMotors.move_relative(360, 200);
-    chassis.moveToPose(17.189, -1.528, -92.719, 2000, {.forwards = false});
-    cascadeMotors.move_relative(2000, 200);
-    // score
-    chassis.moveToPose(6.997, 27.444, 33.131, 2000);
-    // extra movement to force the robot onto the scoring thing
-    chassis.waitUntilDone();
-    chassis.tank(127, 127);
-    pros::c::delay(300);
-    chassis.tank(0, 0);
-    pros::c::delay(500);
-    cascadeMotors.move_relative(-2000, 200);
-    pros::c::delay(500);
+    VexLeft();
 }
-
+void opcontrol() {
 /**
  * Runs in driver control
  */
-void opcontrol() {
+// 1. Kill any active LemLib chassis movements
+    chassis.cancelAllMotions();
+    chassis.tank(0, 0);
+
+    // 2. Override leftover move_absolute / move_relative commands
+    cascadeMotors.move_velocity(0); // or cascadeMotors.brake();
+    RatchetClaw.move_velocity(0);   // or RatchetClaw.brake();
     // loop to continuously update motors
     while (true) {
         
-        
+        #pragma region "elevator reset and joysticks"
         //resets elevator position in the code when down
         if (bumper.get_value() == 1) {
             cascadeMotors.tare_position_all();
@@ -210,8 +83,10 @@ void opcontrol() {
         int rightX = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
         // move the chassis with arcade drive
         chassis.arcade(leftY, rightX);
+   
 
-
+       
+        #pragma region "Macro 1"
         // when a is pressed: Macro 1
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)){
             //its a task so it doesnt stop the whole loop
@@ -232,8 +107,8 @@ void opcontrol() {
         
             });
         }
-
-
+        
+        #pragma region "Macro 2"
         // Macro 2
         // if L1 is pressed, spin the motor in the positive direction (intakes the claw)
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_L1 )){
@@ -295,7 +170,7 @@ void opcontrol() {
             });
         }
 
-
+        #pragma region "Macro 3"
         // Macro 3
         //when r1 is pressed
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R1)) { 
@@ -357,8 +232,8 @@ void opcontrol() {
            else if (LevelPreset == 4) cascadeMotors.move_absolute(4939, 200);
            else if (LevelPreset == 5) cascadeMotors.move_absolute(5500, 200); 
         }
-
-
+        
+        #pragma region "Macro 4"
         // Macro 4
         // if L2 is pressed
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_L2 )){
@@ -397,8 +272,7 @@ void opcontrol() {
             });
         }
         
-
-
+        #pragma region "Macro 5"
         // Macro 5 and manual cascade movement
         // If statement for when the Y button is pressed
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_Y)) {
@@ -423,7 +297,7 @@ void opcontrol() {
             cascadeMotors.brake();
         }
         
-
+        #pragma region "Manual Claw Movement"
         //manual claw movement:
         // if down Arrow is pressed, spin the motor in the positive direction (intakes the claw)
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN)) {
@@ -447,11 +321,6 @@ void opcontrol() {
            RatchetClaw.set_brake_mode(pros::MotorBrake::coast);
           RatchetClaw.brake();
         }
-
-        
-        
-        
-        
         
         // delay to save resources
         pros::delay(10);
