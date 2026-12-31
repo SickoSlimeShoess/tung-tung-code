@@ -280,6 +280,8 @@ void initialize() {
              pros::lcd::print(2, "Theta: %f", chassis.getPose().theta); // heading
              pros::lcd::print(3, "X: %d", horizontalsensor.get_position()); // x
              pros::lcd::print(4, "Y: %d", verticalsensor.get_position()); // y
+             pros::lcd::print(5, "X: %f", horizontal_sensor.getDistanceTraveled()); // x
+             pros::lcd::print(6, "Y: %f", vertical_sensor.getDistanceTraveled()); // y
              // log position telemetry
              lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
              
