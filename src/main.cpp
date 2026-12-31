@@ -1,6 +1,254 @@
-#include "auton_paths.cpp"
 #include "main.h"
+#include "lemlib/api.hpp" // IWYU pragma: keep
+#include "lemlib/chassis/chassis.hpp"
+#include "pros/abstract_motor.hpp"
+#include "pros/adi.hpp"
+#include "pros/misc.h"
+#include "pros/motors.hpp"
+#include "pros/rtos.h"
 
+#pragma region Hardware
+// Initialize controller
+pros::Controller controller(pros::E_CONTROLLER_MASTER);
+
+// Initialize motor groups
+pros::MotorGroup leftMotors({-11, -12, -13}, pros::MotorGearset::blue); // left motors grouped together at 600 rpm
+pros::MotorGroup rightMotors({19, 20, 18}, pros::MotorGearset::blue); // right motors grouped together at 600 rpm
+pros::MotorGroup cascadeMotors({1,-10}, pros::MotorGearset::green); // motors for cascade grouped together at 200 rpm
+pros::Motor RatchetClaw(-17, pros::MotorGearset::green);
+
+// Initialize 3 wire port
+pros::adi::Button bumper(1);
+
+// Initialize drivetrain settings 
+lemlib::Drivetrain drivetrain( &leftMotors, // define the left motor group as the group we created above
+                               &rightMotors, // define the right motor group as the other group we created above
+                              14.015, // 14.015 inch track width, define the horizontal distance between wheels
+                              lemlib::Omniwheel::NEW_325, // using new 3.25" omnis, define the type of wheels used
+                              400, // drivetrain rpm is 400, define how fast the motors go at max speed to account for gearing
+                              8 // horizontal drift is 8 because we have central traction wheels
+);
+
+// Initialize Inertial Sensor on port 7
+pros::Imu imu(7);
+
+// tracking wheels
+// horizontal tracking wheel encoder. Rotation sensor, port 9, reversed
+pros::Rotation horizontalsensor(-9);
+// vertical tracking wheel encoder. Rotation sensor, port 8, not reversed
+pros::Rotation verticalsensor(8);
+// horizontal tracking wheel. 2" diameter, 0.489" offset, back of the robot
+lemlib::TrackingWheel horizontal_sensor(&horizontalsensor, 1.9700, -0.489);
+// vertical tracking wheel. 2" diameter, 0" offset
+lemlib::TrackingWheel vertical_sensor(&verticalsensor, 1.9657, 0);
+
+// sensors for odometry
+lemlib::OdomSensors sensors(&vertical_sensor, // vertical tracking wheel
+                            nullptr, // vertical tracking wheel 2, set to nullptr as we don't have a second one
+                            &horizontal_sensor, // horizontal tracking wheel
+                            nullptr, // horizontal tracking wheel 2, set to nullptr as we don't have a second one
+                            &imu // inertial sensor
+);
+
+// lateral motion controller
+lemlib::ControllerSettings linearController(22, // proportional gain (kP)
+                                            0, // integral gain (kI)
+                                            155, // derivative gain (kD)
+                                            3, // anti windup
+                                            1, // small error range, in inches
+                                            100, // small error range timeout, in milliseconds
+                                            3, // large error range, in inches
+                                            500, // large error range timeout, in milliseconds
+                                            127 // maximum acceleration (slew)
+);
+
+// angular motion controller
+lemlib::ControllerSettings angularController(5.5, // proportional gain (kP)
+                                             0, // integral gain (kI)
+                                             38, // derivative gain (kD)
+                                             3, // anti windup
+                                             1, // small error range, in degrees
+                                             100, // small error range timeout, in milliseconds
+                                             3, // large error range, in degrees
+                                             500, // large error range timeout, in milliseconds
+                                             0 // maximum acceleration (slew)
+);  
+
+// input curve for throttle input during driver control
+lemlib::ExpoDriveCurve throttleCurve(3, // joystick deadband out of 127
+                                     10, // minimum output where drivetrain will move out of 127
+                                     1.019 // expo curve gain
+);
+
+// input curve for steer input during driver control
+lemlib::ExpoDriveCurve steerCurve(3, // joystick deadband out of 127
+                                  10, // minimum output where drivetrain will move out of 127
+                                  1.019 // expo curve gain
+);
+
+// create the chassis
+lemlib::Chassis chassis(drivetrain, // drivetrain settings
+                        linearController, // lateral PID settings
+                        angularController, // angular PID settings
+                        sensors, // odometry sensors
+                        &throttleCurve, // exponential throttle curve settings
+                        &steerCurve // exponential throttle curve settings
+);
+
+// create variables for Macro 3 preset levels
+    int LevelPreset = -1;
+    int lastPrintedPreset = -2;
+   
+
+#pragma region Autonomous Programs
+
+void VexRight() {
+        cascadeMotors.tare_position_all();
+        cascadeMotors.move_absolute(1000, 200); //move cascade high enough to score in short goal
+        pros::c::delay(300); //wait for a bit to let the cascade move
+        chassis.tank(127, 127); //move robot forward
+        pros::c::delay(190); //wait until the robot gets to the goal
+        chassis.tank(0, 0); //stop robot
+        pros::c::delay(100); //wait until the robot stabilizes
+        cascadeMotors.move_absolute(400, 200); //lower the cascade so the pin is in the goal
+        pros::c::delay(300); //wait until it is low enough
+        RatchetClaw.move_voltage(-12000); //open the claw
+        pros::c::delay(200); //wait for the pin to settle into the goal
+        chassis.moveToPoint(11.08, -5.97, 1000, {.forwards = false}); //back the robot out
+        RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+        RatchetClaw.brake();  //close the claw
+        cascadeMotors.move_absolute(0, 200); // bring cascade to the bottom
+        chassis.turnToHeading(39.21, 500, {}, false); // align itself with the toggle. wait until the turn is over before continuing
+        chassis.tank(-80, -80); //move robot backwards to toggle
+        pros::c::delay(400); //wait until the toggle has actually hit
+        chassis.tank(127, 127); //move robot forward to reset the toggle mechanizm
+        pros::c::delay(130); //wait until the robot has cleared the toggle
+        chassis.tank(0, 0); //stop the robot
+        chassis.tank(-80, -80); //move robot backwards to toggle
+        pros::c::delay(400); //wait until the toggle has actually hit
+        chassis.tank(0, 0); //stop the robot
+        RatchetClaw.move_voltage(-12000); //open claw
+        chassis.moveToPose(15.68, 30.35, -5.36, 2000, {}, false); // go to the upper yellow pin, wait until there
+        RatchetClaw.move_voltage(12000); //intake claw
+        pros::c::delay(200); //wait for the claw to close
+        cascadeMotors.move_absolute(2000, 200); //move cascade high enough to score in tall goal
+        chassis.turnToHeading(160, 1000, {}, false); // align itself with the toggle. wait until the turn is over before continuing
+        RatchetClaw.set_brake_mode(pros::MotorBrake::hold); //set claw brake mode to hold to keep the pin in
+        RatchetClaw.brake();  //stop the claw
+        chassis.moveToPose(33.5, -5.84, 162.9, 1300, {}, false); // go to the upper yellow pin, wait until there
+        cascadeMotors.move_absolute(1000, 200); //move cascade down so the cup is around the pin
+        pros::c::delay(100); // wait until the cup is on the pin
+        RatchetClaw.move_voltage(-12000); //open the claw
+        pros::c::delay(100); //wait for the pin to settle into the goal
+        RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+        RatchetClaw.brake();  //close the claw
+        chassis.moveToPoint(19.89, 40.77, 5000, {.forwards = false}); //back the robot out
+        pros::c::delay(100); //wait a bit to clear the pin and cup
+        cascadeMotors.move_absolute(0, 200); //lower the cascade
+        chassis.turnToHeading(260.27, 1000); // point towards second pin
+        // copied from previous code
+        RatchetClaw.move_voltage(-12000); //open claw
+        chassis.moveToPose(-13.25, 37.61, 270.56, 1000, {}, false); // go to the lower yellow pin, wait until there
+        RatchetClaw.move_voltage(12000); //intake claw
+        pros::c::delay(200); //wait for the claw to close
+        RatchetClaw.set_brake_mode(pros::MotorBrake::hold); //set claw brake mode to hold to keep the pin in
+        RatchetClaw.brake();  //stop the claw
+        cascadeMotors.move_absolute(2000, 200); // lift the claw high enough to score the cup
+        pros::c::delay(500);
+        chassis.moveToPoint(-6.39, 23.07, 1000, {}, false); //move to the goal, wait until there
+        pros::c::delay(200);
+        cascadeMotors.move_absolute(0, 200); // place the cup on the goal
+        pros::c::delay(300);
+        RatchetClaw.move_voltage(-12000); //open claw
+        chassis.tank(-80, -80); //move robot backwards to distance from goal
+        pros::c::delay(300);
+        chassis.tank(0, 0); //move robot backwards to distance from goal
+        RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+        RatchetClaw.brake();  //close the claw
+    } 
+void VexLeft() {
+        cascadeMotors.tare_position_all();
+        cascadeMotors.move_absolute(1000, 200); //move cascade high enough to score in short goal
+        pros::c::delay(300); //wait for a bit to let the cascade move
+        chassis.tank(127, 127); //move robot forward
+        pros::c::delay(190); //wait until the robot gets to the goal
+        chassis.tank(0, 0); //stop robot
+        pros::c::delay(100); //wait until the robot stabilizes
+        cascadeMotors.move_absolute(400, 200); //lower the cascade so the pin is in the goal
+        pros::c::delay(300); //wait until it is low enough
+        RatchetClaw.move_voltage(-12000); //open the claw
+        pros::c::delay(200); //wait for the pin to settle into the goal
+        chassis.moveToPoint(-11.08, -5.97, 1000, {.forwards = false}); //back the robot out
+        RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+        RatchetClaw.brake();  //close the claw
+        cascadeMotors.move_absolute(0, 200); // bring cascade to the bottom
+        chassis.turnToHeading(-39.21, 500, {}, false); // align itself with the toggle. wait until the turn is over before continuing
+        chassis.tank(-80, -80); //move robot backwards to toggle
+        pros::c::delay(400); //wait until the toggle has actually hit
+        chassis.tank(127, 127); //move robot forward to reset the toggle mechanizm
+        pros::c::delay(150); //wait until the robot has cleared the toggle
+        chassis.tank(0, 0); //stop the robot
+        pros::c::delay(100);
+        chassis.tank(-80, -80); //move robot backwards to toggle
+        pros::c::delay(500); //wait until the toggle has actually hit
+        chassis.tank(0, 0); //stop the robot
+        RatchetClaw.move_voltage(-12000); //open claw
+        chassis.moveToPose(-15.42, 30.5, 5.50, 2000, {}, false); // go to the upper yellow pin, wait until there
+        RatchetClaw.move_voltage(12000); //intake claw
+        pros::c::delay(200); //wait for the claw to close
+        cascadeMotors.move_absolute(2000, 200); //move cascade high enough to score in tall goal
+        chassis.turnToHeading(-160, 1000, {}, false); // align itself with the toggle. wait until the turn is over before continuing
+        RatchetClaw.set_brake_mode(pros::MotorBrake::hold); //set claw brake mode to hold to keep the pin in
+        RatchetClaw.brake();  //stop the claw
+        chassis.moveToPose(-34.36, -5.6, -156.29, 1500, {}, false); // go to the tall goal, wait until there
+        cascadeMotors.move_absolute(1000, 200); //move cascade high enough to score in tall goal
+        pros::c::delay(100); // wait until the cup is on the pin
+        RatchetClaw.move_voltage(-12000); //open the claw
+        pros::c::delay(100); //wait for the pin to settle into the goal
+        RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+        RatchetClaw.brake();  //close the claw
+        chassis.moveToPoint(-19.89, 40.77, 5000, {.forwards = false}); //back the robot out
+        pros::c::delay(100); //wait a bit to clear the pin and cup
+        cascadeMotors.move_absolute(0, 200); //lower the cascade
+        chassis.turnToHeading(-260.27, 1000); // point towards second pin
+        // copied from previous code
+        RatchetClaw.move_voltage(-12000); //open claw
+        chassis.moveToPose(11.87, 35.93, -270.11, 1000, {}, false); // go to the lower yellow pin, wait until there
+        RatchetClaw.move_voltage(12000); //intake claw
+        pros::c::delay(400); //wait for the claw to close
+        RatchetClaw.set_brake_mode(pros::MotorBrake::hold); //set claw brake mode to hold to keep the pin in
+        RatchetClaw.brake();  //stop the claw
+        cascadeMotors.move_absolute(2000, 200); // lift the claw high enough to score the cup
+        pros::c::delay(500);
+        chassis.moveToPoint(6.39, 23.07, 1000, {}, false); //move to the goal, wait until there
+        pros::c::delay(200);
+        cascadeMotors.move_absolute(0, 200); // place the cup on the goal
+        pros::c::delay(300);
+        RatchetClaw.move_voltage(-12000); //open claw
+        chassis.tank(-80, -80); //move robot backwards to distance from goal
+        pros::c::delay(300);
+        chassis.tank(0, 0); //move robot backwards to distance from goal
+        RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+        RatchetClaw.brake();  //close the claw
+    }
+void VexSkills() {
+    cascadeMotors.tare_position_all();
+    cascadeMotors.move_absolute(1600, 200); //move cascade high enough to score in tall goal
+    pros::c::delay(400); //wait for a bit to let the cascade move
+    chassis.moveToPoint(0, 11, 1000, {}, false); //go to medium goal, wait until done
+    cascadeMotors.move_absolute(1000, 200); //move cascade down so cup is in pin 
+    pros::c::delay(300); // wait until the cup is on the pin      
+    RatchetClaw.move_voltage(-12000); //open the claw
+    pros::c::delay(100); //wait for the pin to settle into the goal
+    RatchetClaw.set_brake_mode(pros::MotorBrake::coast); //set claw brake mode to coast to let it close
+    RatchetClaw.brake();  //close the claw    
+    chassis.moveToPose(-2.74, -2.96, 50, 1000, {.forwards = false, .minSpeed = 90});
+    cascadeMotors.move_absolute(0, 200); //move cascade all the way down
+    chassis.moveToPoint(-38.5, 7.08, 2000, {.forwards = false}, false);
+    chassis.moveToPose(-22.2, -15.38, 140, 1000);
+   
+}
+ 
 void initialize() {
 /**
  * Runs initialization code. This occurs as soon as the program is started.
@@ -11,6 +259,8 @@ void initialize() {
 	// but you can change the cartridge of specific motors afterwards.
     pros::Motor(13).set_gearing(pros::MotorGears::green);
 	pros::Motor(18).set_gearing(pros::MotorGears::green);
+
+    //reverse the horizontal sensor
 
 	pros::lcd::initialize(); // initialize brain screen
     chassis.calibrate(); // calibrate sensors
@@ -28,10 +278,8 @@ void initialize() {
              pros::lcd::print(0, "X: %f", chassis.getPose().x); // x
              pros::lcd::print(1, "Y: %f", chassis.getPose().y); // y
              pros::lcd::print(2, "Theta: %f", chassis.getPose().theta); // heading
-             pros::lcd::print(3, "1: %f", pros::Motor(1).get_position()); // cascade location
-             pros::lcd::print(4, "1: %f", pros::Motor(1).get_temperature());
-             pros::lcd::print(5, "10: %f", pros::Motor(10).get_temperature());
-             pros::lcd::print(6, "17: %f", pros::Motor(17).get_temperature());
+             pros::lcd::print(3, "X: %d", horizontalsensor.get_position()); // x
+             pros::lcd::print(4, "Y: %d", verticalsensor.get_position()); // y
              // log position telemetry
              lemlib::telemetrySink()->info("Chassis pose: {}", chassis.getPose());
              
@@ -53,7 +301,7 @@ void autonomous() {
 /**
  * Runs during auto
  */
-    VexLeft();
+    VexSkills();
 }
 void opcontrol() {
 /**

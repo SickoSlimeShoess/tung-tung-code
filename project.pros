@@ -1,7 +1,7 @@
 {
   "py/object": "pros.conductor.project.Project",
   "py/state": {
-    "project_name": "Vex Leftside",
+    "project_name": "Vex Skills",
     "target": "v5",
     "templates": {
       "LemLib": {
@@ -635,9 +635,9 @@
       }
     },
     "upload_options": {
-      "description": "Use for starting on the left side of the field",
-      "icon": "robot",
-      "slot": 2
+      "description": "Use for Auton Skills",
+      "icon": "alien",
+      "slot": 3
     },
     "use_early_access": false
   }
